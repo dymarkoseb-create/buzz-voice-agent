@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Asystent głosowy — wersja pokazowa</title>
+<style>
+  :root{--mint:#3ddc97;--cyan:#3de8ff;--ink:#eef2f7;--panel:#121a26;--line:rgba(255,255,255,.08)}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;background:#0b111a;color:var(--ink);
+    font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.55;
+    display:flex;align-items:center;justify-content:center;padding:32px 18px}
+  .wrap{width:100%;max-width:560px}
+  .lead{color:#B8C3D1;font-size:.95rem;margin:0 0 4px}
+  #bw-agent-hero{margin-top:22px;max-width:none}
+  .stopka{margin-top:22px;color:#8b97a7;font-size:.8rem}
+  .stopka a{color:var(--mint)}
+  .blad{border:1px solid rgba(255,107,107,.4);border-radius:14px;padding:20px;background:rgba(255,107,107,.06)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="lead" id="lead">Wersja pokazowa przygotowana przez Buzzwind.</p>
+  <div id="bw-agent-hero"></div>
+  <p class="stopka">
+    <span class="stopka-tekst">Asystent zna tylko informacje z publicznej strony firmy.
+    W pokazie żadne dane nie są nikomu przekazywane.</span>
+    Przygotował <a href="https://buzzwind.ai" target="_blank" rel="noopener">Buzzwind</a>.
+  </p>
+</div>
+
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var slug = (q.get("f") || "").toLowerCase();
+  var klucz = q.get("k") || "";
+  var nazwa = q.get("n") || "";
+  // b = branża: wersja zanonimizowana, np. do nagrań na YouTube
+  var branza = q.get("b") || "";
+
+  if (!/^[a-z0-9][a-z0-9-]{1,79}$/.test(slug) || klucz.length < 16) {
+    document.querySelector(".wrap").innerHTML =
+      '<div class="blad">Ten link do pokazu jest niepełny. ' +
+      'Skopiuj go jeszcze raz z wiadomości.</div>';
+    window.BW_BEZ_AGENTA = true;
+    return;
+  }
+
+  window.BW_SESJA = { demo: slug, klucz: klucz };
+
+  // Teksty widgetu podmieniamy po jego zbudowaniu (ten sam DOMContentLoaded,
+  // ale nasz nasłuch jest zarejestrowany później).
+  document.addEventListener("DOMContentLoaded", function () {
+    var tytul = branza
+      ? "Przykładowy agent głosowy dla firmy — " + branza
+      : (nazwa ? "Asystent firmy " + nazwa : "Asystent Twojej firmy");
+    document.title = tytul + " — wersja pokazowa";
+    var ust = function (sel, txt) { var e = document.querySelector(sel); if (e) e.textContent = txt; };
+    ust(".bw-eyebrow", branza ? "Buzzwind AI · pokaz" : "Wersja pokazowa");
+    if (branza) ust(".stopka-tekst", "Przykładowa firma — dane zanonimizowane. W pokazie żadne dane nie są nikomu przekazywane.");
+    ust(".bw-h", tytul);
+    ust(".bw-sub", "Zapytaj tak, jak zapytałby Twój klient. Odpowie głosem.");
+    var priv = document.querySelector(".bw-privacy");
+    if (priv) priv.firstChild.textContent =
+      "Rozmowa jest zapisywana jako tekst, żeby ulepszać pokaz — bez nagrania audio. ";
+  });
+}());
+</script>
+<script>
+  if (!window.BW_BEZ_AGENTA) {
+    document.write('<script src="bw-agent-widget.js"><\/script><script src="agent.js"><\/script>');
+  }
+</script>
+</body>
+</html>

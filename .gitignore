@@ -1,0 +1,22 @@
+# sekrety — nigdy do repo
+.env
+*.env
+!.env.example
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# kopie zapasowe
+*.bak
+*.bak.*
+
+# system
+.DS_Store
+Thumbs.db
+
+# edytory
+.vscode/
+.idea/

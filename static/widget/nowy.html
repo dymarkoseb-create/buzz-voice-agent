@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buzz — wersja testowa</title>
+<style>
+  :root {
+    --tlo: #0d1117;
+    --panel: #161b22;
+    --ramka: #30363d;
+    --tekst: #e6edf3;
+    --slaby: #8b949e;
+    --ok: #3fb950;
+    --uwaga: #d29922;
+    --zle: #f85149;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 16px;
+    background: var(--tlo);
+    color: var(--tekst);
+    font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  h1 { font-size: 18px; margin: 0 0 4px; }
+
+  .ostrzezenie {
+    border: 1px solid var(--uwaga);
+    border-radius: 6px;
+    padding: 10px 12px;
+    margin: 12px 0;
+    color: var(--uwaga);
+  }
+
+  .panel {
+    border: 1px solid var(--ramka);
+    border-radius: 6px;
+    background: var(--panel);
+    padding: 12px;
+    margin: 12px 0;
+  }
+
+  .panel h2 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: var(--slaby);
+    margin: 0 0 8px;
+  }
+
+  button {
+    font: inherit;
+    padding: 8px 16px;
+    margin-right: 8px;
+    border: 1px solid var(--ramka);
+    border-radius: 6px;
+    background: #21262d;
+    color: var(--tekst);
+    cursor: pointer;
+  }
+
+  button:hover { border-color: var(--slaby); }
+
+  #stan { color: var(--slaby); }
+
+  #log, #agent-log {
+    max-height: 40vh;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-size: 12px;
+  }
+
+  #log div { padding: 1px 0; border-bottom: 1px solid #21262d; }
+
+  .t-echo { color: #79c0ff; }
+  .t-polduplex { color: var(--uwaga); }
+  .t-stop { color: #ff7b72; }
+  .t-pomiar { color: #d2a8ff; }
+  .t-blad { color: var(--zle); }
+
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  td { padding: 2px 8px 2px 0; vertical-align: top; }
+  td:first-child { color: var(--slaby); white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<h1>Buzz — wersja testowa</h1>
+<div id="stan">niepołączony</div>
+
+<div class="ostrzezenie">
+  <strong>To nie jest widget produkcyjny.</strong>
+  Ta strona ładuje <code>agent-nowy.js</code> i prosi backend o wariant
+  <code>test</code> (osobny prompt, <code>create_response</code> i
+  <code>interrupt_response</code> wyłączone). Odwiedzający buzzwind.ai
+  dostają niezmieniony <code>agent.js</code>.
+</div>
+
+<div class="panel">
+  <h2>Sterowanie</h2>
+  <button id="btn-start" type="button">Start</button>
+  <button id="btn-stop" type="button">Stop</button>
+  <button id="btn-mute" type="button">Wycisz mikrofon</button>
+  <button id="btn-czysc" type="button">Wyczyść log</button>
+</div>
+
+<div class="panel">
+  <h2>Stan mechanizmów</h2>
+  <table>
+    <tr><td>pętla echa</td><td id="s-petla">—</td></tr>
+    <tr><td>półdupleks</td><td id="s-polduplex">—</td></tr>
+    <tr><td>pomiar AEC (RMS / próg)</td><td id="s-aec">—</td></tr>
+    <tr><td>ostatnia decyzja zatrzymania</td><td id="s-stop">—</td></tr>
+    <tr><td>opóźnienie tekstu (delta → done)</td><td id="s-pomiar">—</td></tr>
+  </table>
+</div>
+
+<div class="panel">
+  <h2>Diagnostyka</h2>
+  <div id="log"></div>
+</div>
+
+<div class="panel">
+  <h2>Przebieg rozmowy</h2>
+  <div id="agent-log"></div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var log = document.getElementById("log");
+  var pola = {
+    petla: document.getElementById("s-petla"),
+    polduplex: document.getElementById("s-polduplex"),
+    aec: document.getElementById("s-aec"),
+    stop: document.getElementById("s-stop"),
+    pomiar: document.getElementById("s-pomiar")
+  };
+
+  // Zdarzenia, którym nadajemy kolor — reszta leci na szaro.
+  var KLASY = {
+    echo_loop_ready: "t-echo",
+    echo_loop_failed: "t-blad",
+    aec_pomiar: "t-echo",
+    aec_pomiar_niemozliwy: "t-polduplex",
+    polduplex_wymuszony: "t-polduplex",
+    mic_muted_for_tts: "t-polduplex",
+    mic_unmuted_after_tts: "t-polduplex",
+    sciszenie: "t-stop",
+    glosnosc_przywrocona: "t-stop",
+    decyzja_zatrzymania: "t-stop",
+    barge_in: "t-stop",
+    potakniecie_usuniete: "t-stop",
+    response_create: "t-stop",
+    response_create_ponowienie: "t-blad",
+    response_create_brak: "t-blad",
+    pomiar_tekstu: "t-pomiar",
+    tts_playback_error: "t-blad",
+    audio_context_error: "t-blad"
+  };
+
+  function czas() {
+    var d = new Date();
+    return d.toTimeString().slice(0, 8) + "." +
+      String(d.getMilliseconds()).padStart(3, "0");
+  }
+
+  function dopisz(detail) {
+    var wiersz = document.createElement("div");
+    var typ = detail.type || "?";
+    var reszta = {};
+
+    Object.keys(detail).forEach(function (klucz) {
+      if (klucz !== "type") reszta[klucz] = detail[klucz];
+    });
+
+    wiersz.className = KLASY[typ] || "";
+    wiersz.textContent = czas() + "  " + typ + "  " +
+      (Object.keys(reszta).length ? JSON.stringify(reszta) : "");
+
+    log.appendChild(wiersz);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function odswiezStan(d) {
+    if (d.type === "echo_loop_ready") {
+      pola.petla.textContent = "zestawiona";
+      pola.petla.style.color = "var(--ok)";
+      pola.polduplex.textContent = "wyłączony (mikrofon otwarty)";
+    }
+
+    if (d.type === "echo_loop_failed") {
+      pola.petla.textContent = "NIE zestawiona — " + (d.reason || "?");
+      pola.petla.style.color = "var(--zle)";
+      pola.polduplex.textContent = "włączony (ścieżka zapasowa)";
+      pola.polduplex.style.color = "var(--uwaga)";
+    }
+
+    if (d.type === "aec_pomiar") {
+      pola.aec.textContent = d.rms + " / " + d.prog +
+        (d.aec_dziala ? "  → AEC działa" : "  → AEC NIE działa");
+      pola.aec.style.color = d.aec_dziala ? "var(--ok)" : "var(--zle)";
+    }
+
+    if (d.type === "aec_pomiar_niemozliwy") {
+      pola.aec.textContent = "niemożliwy — " + (d.reason || "?");
+      pola.aec.style.color = "var(--uwaga)";
+    }
+
+    if (d.type === "polduplex_wymuszony") {
+      pola.polduplex.textContent = "WYMUSZONY — " + (d.reason || "?");
+      pola.polduplex.style.color = "var(--uwaga)";
+    }
+
+    if (d.type === "decyzja_zatrzymania") {
+      pola.stop.textContent = d.decyzja + "  (" + (d.regula || "?") + ")" +
+        (d.transkrypcja ? "  „" + d.transkrypcja + "”" : "");
+    }
+
+    if (d.type === "pomiar_tekstu") {
+      pola.pomiar.textContent = "generowanie " + d.generowanie_ms + " ms" +
+        "  ·  pierwsza delta po " + d.pierwsza_delta_ms + " ms";
+    }
+  }
+
+  document.addEventListener("buzzwind:tts-diagnostic", function (zdarzenie) {
+    var d = zdarzenie.detail || {};
+    dopisz(d);
+    odswiezStan(d);
+  });
+
+  var wyciszony = false;
+
+  document.getElementById("btn-start").addEventListener("click", function () {
+    if (window.BuzzAgent) window.BuzzAgent.start();
+  });
+
+  document.getElementById("btn-stop").addEventListener("click", function () {
+    if (window.BuzzAgent) window.BuzzAgent.stop("uzytkownik");
+  });
+
+  document.getElementById("btn-mute").addEventListener("click", function () {
+    wyciszony = !wyciszony;
+    if (window.BuzzAgent) window.BuzzAgent.setMuted(wyciszony);
+    this.textContent = wyciszony ? "Włącz mikrofon" : "Wycisz mikrofon";
+  });
+
+  document.getElementById("btn-czysc").addEventListener("click", function () {
+    log.textContent = "";
+  });
+}());
+</script>
+
+<script src="bw-agent-widget.js"></script>
+<script src="agent-nowy.js"></script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Buzzwind — test agenta głosowego</title>
+<link rel="stylesheet" href="agent.css">
+</head>
+<body>
+
+<div class="agent-panel">
+  <h1>Test agenta głosowego</h1>
+
+  <p>
+    Backend: <code>https://agent.buzzwind.ai</code><br>
+    Adres do podmiany znajduje się w stałej <code>BACKEND</code>
+    na górze pliku <code>agent.js</code>.
+  </p>
+
+  <p>
+    <strong>Uwaga.</strong> Backend przepuszcza wyłącznie żądania
+    z nagłówkiem <code>Origin</code> równym <code>https://buzzwind.ai</code>
+    albo <code>https://www.buzzwind.ai</code>. Ta strona otwarta z dysku
+    wysyła <code>Origin: null</code> i dostanie <code>403</code>.
+    Pełny test wymaga uruchomienia strony na dozwolonej domenie.
+  </p>
+
+  <div class="agent-przyciski">
+    <button id="agent-start" type="button">Start</button>
+    <button id="agent-stop" type="button">Stop</button>
+  </div>
+
+  <div id="agent-log"></div>
+
+  <p>Transkrypcja i zdarzenia trafiają także do konsoli przeglądarki.</p>
+</div>
+
+<script src="agent.js"></script>
+</body>
+</html>

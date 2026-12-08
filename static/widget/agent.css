@@ -1,0 +1,57 @@
+/* Wygląd tymczasowy — styl właściwy powstanie w partii 2. */
+
+.agent-panel {
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+  max-width: 640px;
+}
+
+.agent-przyciski {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.agent-przyciski button {
+  padding: 8px 16px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.agent-przyciski button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+#agent-log {
+  height: 320px;
+  overflow-y: auto;
+  border: 1px solid #ccc;
+  padding: 8px;
+  background: #fafafa;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+#agent-log .wiersz {
+  margin-bottom: 4px;
+  line-height: 1.4;
+}
+
+#agent-log .status {
+  color: #777;
+  font-size: 12px;
+}
+
+#agent-log .rozmowca {
+  color: #084;
+}
+
+#agent-log .agent {
+  color: #036;
+}
+
+#agent-log .blad {
+  color: #b00;
+  font-weight: bold;
+}

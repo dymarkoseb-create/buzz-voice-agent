@@ -1,0 +1,1022 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Buzzwind — diagnostyka agenta głosowego</title>
+
+<!-- Widget z produkcji. Tych plików nie modyfikujemy. -->
+<link rel="stylesheet" href="https://agent.buzzwind.ai/widget/agent.css?v=14b3de1">
+
+<!--
+  Style własne ładowane PO agent.css, żeby nadpisać jasne tło panelu.
+  agent.css zostaje nietknięty.
+-->
+<style>
+  :root {
+    --tlo: #0a0e14;
+    --tekst: #eef2f7;
+    --ramka: #1e2733;
+    --panel: #070a0f;
+    --przygaszony: #7d8b9c;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--tlo);
+    color: var(--tekst);
+  }
+
+  body {
+    font-family: system-ui, sans-serif;
+    font-size: 14px;
+    padding: 16px;
+  }
+
+  .agent-panel {
+    max-width: 1100px;
+  }
+
+  h1 {
+    font-size: 18px;
+    margin: 0 0 4px;
+  }
+
+  .podtytul {
+    color: var(--przygaszony);
+    font-size: 12px;
+    margin: 0 0 16px;
+  }
+
+  .agent-przyciski {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+
+  .agent-przyciski button {
+    background: #16202c;
+    color: var(--tekst);
+    border: 1px solid var(--ramka);
+    border-radius: 4px;
+    padding: 8px 16px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  .agent-przyciski button:hover:not(:disabled) {
+    background: #1e2b3a;
+  }
+
+  .agent-przyciski button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .zrodla {
+    display: grid;
+    gap: 4px;
+    margin: 0 0 16px;
+    color: var(--przygaszony);
+    font-size: 12px;
+  }
+
+  .zrodla strong {
+    color: var(--tekst);
+  }
+
+  .glos-staly {
+    align-self: center;
+    border: 1px solid var(--ramka);
+    border-radius: 4px;
+    padding: 7px 10px;
+    background: var(--panel);
+    color: var(--tekst);
+  }
+
+  .glos-opis {
+    flex-basis: 100%;
+    color: var(--przygaszony);
+    font-size: 12px;
+  }
+
+  /* Pasek stanu połączenia — aktualizowany na żywo. */
+  .stany {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+
+  .stan {
+    border: 1px solid var(--ramka);
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-size: 11px;
+    font-family: ui-monospace, Consolas, monospace;
+    background: var(--panel);
+  }
+
+  .stan span {
+    color: var(--przygaszony);
+  }
+
+  .stan b {
+    font-weight: 600;
+  }
+
+  .stan[data-poziom="ok"] b { color: #3fbf6f; }
+  .stan[data-poziom="czeka"] b { color: #d9a441; }
+  .stan[data-poziom="zle"] b { color: #ff5f56; }
+
+  .opcje {
+    font-size: 12px;
+    color: var(--przygaszony);
+    margin-bottom: 8px;
+  }
+
+  /* Nadpisanie panelu z agent.css na ciemny. */
+  #agent-log {
+    height: 60vh;
+    min-height: 320px;
+    background: var(--panel);
+    border: 1px solid var(--ramka);
+    color: var(--tekst);
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 12px;
+    padding: 8px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  /* Znacznik czasu doklejany bez ruszania treści wiersza,
+     dzięki temu wiersze tworzone przez agent.js też go dostają. */
+  #agent-log .wiersz {
+    margin-bottom: 3px;
+    line-height: 1.45;
+    border-left: 2px solid transparent;
+    padding-left: 6px;
+  }
+
+  #agent-log .wiersz::before {
+    content: attr(data-ts) " ";
+    color: #4a5666;
+  }
+
+  #agent-log .status     { color: #8fa3b8; border-left-color: #2a3644; }
+  #agent-log .rozmowca   { color: #6fd18f; border-left-color: #2f7a4a; }
+  #agent-log .agent      { color: #6fb8ff; border-left-color: #2f5f9e; }
+  #agent-log .blad       { color: #ff7b72; border-left-color: #b3352c;
+                           font-weight: 600; }
+  #agent-log .zdarzenie  { color: #cfd8e3; border-left-color: #3a4553; }
+  #agent-log .wyslane    { color: #e6c07b; border-left-color: #8a6d2f; }
+  #agent-log .siec       { color: #c792ea; border-left-color: #6b4a8a; }
+  #agent-log .webrtc     { color: #7fd4d0; border-left-color: #2f7a76; }
+  #agent-log .funkcja    { color: #ffd479; border-left-color: #a8792b;
+                           font-weight: 600; }
+  #agent-log .tts        { color: #ffb86c; border-left-color: #9a5d22; }
+
+  .stopka {
+    color: var(--przygaszony);
+    font-size: 11px;
+    margin-top: 10px;
+  }
+
+  code {
+    background: #16202c;
+    padding: 1px 4px;
+    border-radius: 3px;
+  }
+</style>
+</head>
+<body>
+
+<div class="agent-panel">
+
+  <h1>Diagnostyka agenta głosowego Buzzwind</h1>
+  <p class="podtytul">
+    Strona testowa. Kod widgetu nie jest tu modyfikowany — panel podsłuchuje
+    API przeglądarki.
+  </p>
+
+  <div class="zrodla" aria-label="Źródła strony diagnostycznej">
+    <div><strong>Backend:</strong> <code>https://agent.buzzwind.ai</code></div>
+    <div><strong>Widget JS:</strong> <code>https://agent.buzzwind.ai/widget/agent.js</code></div>
+    <div><strong>Widget CSS:</strong> <code>https://agent.buzzwind.ai/widget/agent.css</code></div>
+    <div><strong>Głos:</strong> Adam — ElevenLabs</div>
+  </div>
+
+  <div class="agent-przyciski">
+    <button id="agent-start" type="button">Start</button>
+    <div class="glos-staly">Głos: Adam — ElevenLabs</div>
+    <button id="agent-stop" type="button">Stop</button>
+    <button id="diag-kopiuj" type="button">Kopiuj log do schowka</button>
+    <button id="diag-czysc" type="button">Wyczyść</button>
+    <div class="glos-opis">
+      OpenAI rozpoznaje mowę i przygotowuje odpowiedź tekstową. ElevenLabs odtwarza odpowiedź głosem Adam.
+    </div>
+  </div>
+
+  <div class="stany">
+    <div class="stan" id="stan-sygnal"><span>signaling</span> <b>—</b></div>
+    <div class="stan" id="stan-ice-zbieranie"><span>ICE gathering</span> <b>—</b></div>
+    <div class="stan" id="stan-ice"><span>ICE connection</span> <b>—</b></div>
+    <div class="stan" id="stan-polaczenie"><span>connection</span> <b>—</b></div>
+    <div class="stan" id="stan-kanal"><span>kanał danych</span> <b>—</b></div>
+    <div class="stan" id="stan-kandydaci"><span>kandydaci ICE</span> <b>0</b></div>
+    <div class="stan" id="stan-output-mode"><span>output mode</span> <b>—</b></div>
+    <div class="stan" id="stan-tts"><span>ElevenLabs TTS</span> <b>absent</b></div>
+  </div>
+
+  <div class="opcje">
+    <label>
+      <input type="checkbox" id="diag-bez-delt">
+      ukryj zdarzenia <code>.delta</code> (transkrypcja przyrostowa)
+    </label>
+  </div>
+
+  <div id="agent-log"></div>
+
+  <p class="stopka">
+    Wszystko trafia też do konsoli przeglądarki.
+    Klucz efemeryczny jest w logu maskowany.
+  </p>
+
+</div>
+
+<!--
+  ============================================================
+  INSTRUMENTACJA
+  ============================================================
+  Musi wykonać się PRZED agent.js, bo podmienia konstruktory
+  i funkcje, z których agent.js korzysta.
+-->
+<script>
+(function () {
+  "use strict";
+
+  var panel = document.getElementById("agent-log");
+
+  // ----------------------------------------------------------
+  // Wypisywanie
+  // ----------------------------------------------------------
+
+  function czas() {
+    var d = new Date();
+
+    function pad(n, ile) {
+      return String(n).padStart(ile || 2, "0");
+    }
+
+    return (
+      pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" +
+      pad(d.getSeconds()) + "." + pad(d.getMilliseconds(), 3)
+    );
+  }
+
+  function dopisz(klasa, tekst) {
+    var wiersz = document.createElement("div");
+
+    wiersz.className = "wiersz " + klasa;
+    wiersz.dataset.ts = czas();
+    wiersz.textContent = tekst;
+
+    panel.appendChild(wiersz);
+    panel.scrollTop = panel.scrollHeight;
+
+    return wiersz;
+  }
+
+  function skroc(tekst, ile) {
+    var limit = ile || 300;
+
+    if (tekst.length <= limit) {
+      return tekst;
+    }
+
+    return tekst.slice(0, limit) + " …[+" + (tekst.length - limit) + " zn.]";
+  }
+
+  // Maskujemy klucz efemeryczny — log bywa wklejany do rozmowy.
+  function zamaskuj(tekst) {
+    return tekst
+      .replace(/"value"\s*:\s*"ek_[^"]*"/g, '"value":"ek_***ZAMASKOWANE***"')
+      .replace(/\bek_[A-Za-z0-9_\-]{6,}/g, "ek_***ZAMASKOWANE***")
+      .replace(/("token"\s*:\s*")[^"]*(")/gi, '$1***ZAMASKOWANE***$2')
+      .replace(/single_use_token=[^&\s]+/gi, "single_use_token=***ZAMASKOWANE***")
+      .replace(/\bsutkn_[A-Za-z0-9_\-]+/gi, "sutkn_***ZAMASKOWANE***");
+  }
+
+  function json(obiekt) {
+    try {
+      return zamaskuj(JSON.stringify(obiekt));
+    } catch (e) {
+      return String(obiekt);
+    }
+  }
+
+  // agent.js sam dodaje wiersze do #agent-log. Dokładamy im
+  // znacznik czasu, żeby cały log był jednym ciągiem zdarzeń.
+  new MutationObserver(function (zmiany) {
+    zmiany.forEach(function (zmiana) {
+      zmiana.addedNodes.forEach(function (wezel) {
+        if (wezel.nodeType === 1 && !wezel.dataset.ts) {
+          wezel.dataset.ts = czas();
+        }
+      });
+    });
+  }).observe(panel, { childList: true });
+
+  // ----------------------------------------------------------
+  // Pasek stanu
+  // ----------------------------------------------------------
+
+  var POZIOMY = {
+    connected: "ok", completed: "ok", open: "ok", stable: "ok",
+    checking: "czeka", connecting: "czeka", gathering: "czeka",
+    "have-local-offer": "czeka", new: "czeka",
+    failed: "zle", disconnected: "zle", closed: "zle",
+  };
+
+  function ustawStan(id, wartosc) {
+    var pole = document.getElementById(id);
+
+    if (!pole) {
+      return;
+    }
+
+    pole.querySelector("b").textContent = wartosc;
+    pole.dataset.poziom = POZIOMY[wartosc] || "";
+  }
+
+  document.addEventListener("buzzwind:tts-diagnostic", function (event) {
+    var dane = event && event.detail ? event.detail : {};
+    var typ = typeof dane.type === "string" ? dane.type : "unknown";
+    var bezpieczne = {};
+
+    Object.keys(dane).forEach(function (klucz) {
+      if (klucz !== "token" && klucz !== "audio" && klucz !== "url") {
+        bezpieczne[klucz] = dane[klucz];
+      }
+    });
+
+    if (typ === "websocket_state" && typeof dane.state === "string") {
+      ustawStan("stan-tts", dane.state);
+    }
+    if (typ === "socket_stop") {
+      ustawStan("stan-tts", "closed");
+    }
+
+    dopisz("tts", "ELEVENLABS TTS  " + typ + "  " +
+      skroc(json(bezpieczne), 500));
+  });
+
+  // ----------------------------------------------------------
+  // RTCPeerConnection
+  // ----------------------------------------------------------
+
+  var OryginalnyPC = window.RTCPeerConnection;
+
+  if (OryginalnyPC) {
+    // Podsłuch kanału danych — zakładany na prototypie,
+    // żeby objąć kanał tworzony wewnątrz agent.js.
+    var oryginalnyCreateDataChannel = OryginalnyPC.prototype.createDataChannel;
+
+    OryginalnyPC.prototype.createDataChannel = function (nazwa, opcje) {
+      var kanal = oryginalnyCreateDataChannel.call(this, nazwa, opcje);
+
+      dopisz("webrtc", "WEBRTC  utworzono kanał danych \"" + nazwa + "\"");
+      ustawStan("stan-kanal", kanal.readyState);
+
+      kanal.addEventListener("open", function () {
+        ustawStan("stan-kanal", "open");
+        dopisz("webrtc", "WEBRTC  kanał danych otwarty");
+      });
+
+      kanal.addEventListener("close", function () {
+        ustawStan("stan-kanal", "closed");
+        dopisz("webrtc", "WEBRTC  kanał danych zamknięty");
+      });
+
+      kanal.addEventListener("error", function (e) {
+        dopisz("blad", "WEBRTC  błąd kanału danych: " +
+          (e && e.error ? e.error.message || String(e.error) : String(e)));
+      });
+
+      // Zdarzenia przychodzące z OpenAI.
+      kanal.addEventListener("message", function (e) {
+        pokazZdarzenie(e.data);
+      });
+
+      // Zdarzenia wysyłane przez widget.
+      var oryginalnySend = kanal.send;
+
+      kanal.send = function (dane) {
+        pokazWyslane(dane);
+        return oryginalnySend.apply(kanal, arguments);
+      };
+
+      return kanal;
+    };
+
+    window.RTCPeerConnection = function () {
+      var pc = new OryginalnyPC(
+        arguments[0], arguments[1]
+      );
+
+      dopisz("webrtc", "WEBRTC  utworzono RTCPeerConnection");
+
+      var kandydaci = 0;
+
+      pc.addEventListener("signalingstatechange", function () {
+        ustawStan("stan-sygnal", pc.signalingState);
+        dopisz("webrtc", "WEBRTC  signalingState = " + pc.signalingState);
+      });
+
+      pc.addEventListener("icegatheringstatechange", function () {
+        ustawStan("stan-ice-zbieranie", pc.iceGatheringState);
+        dopisz("webrtc", "WEBRTC  iceGatheringState = " + pc.iceGatheringState);
+      });
+
+      pc.addEventListener("iceconnectionstatechange", function () {
+        ustawStan("stan-ice", pc.iceConnectionState);
+        dopisz("webrtc", "WEBRTC  iceConnectionState = " + pc.iceConnectionState);
+      });
+
+      pc.addEventListener("connectionstatechange", function () {
+        ustawStan("stan-polaczenie", pc.connectionState);
+
+        var klasa = pc.connectionState === "failed" ? "blad" : "webrtc";
+
+        dopisz(klasa, "WEBRTC  connectionState = " + pc.connectionState);
+      });
+
+      pc.addEventListener("icecandidateerror", function (e) {
+        dopisz("blad",
+          "WEBRTC  błąd kandydata ICE: kod=" + e.errorCode +
+          " tekst=" + e.errorText + " url=" + e.url);
+      });
+
+      pc.addEventListener("icecandidate", function (e) {
+        if (e.candidate) {
+          kandydaci += 1;
+          document.querySelector("#stan-kandydaci b").textContent = kandydaci;
+        } else {
+          dopisz("webrtc",
+            "WEBRTC  zbieranie kandydatów zakończone (" + kandydaci + ")");
+        }
+      });
+
+      pc.addEventListener("track", function (e) {
+        dopisz("webrtc",
+          "WEBRTC  odebrano ścieżkę: kind=" + e.track.kind +
+          " id=" + e.track.id +
+          (diagnostycznyOutputMode === "text"
+            ? " — pominięta przez widget w trybie text"
+            : ""));
+      });
+
+      return pc;
+    };
+
+    window.RTCPeerConnection.prototype = OryginalnyPC.prototype;
+  }
+
+  // ----------------------------------------------------------
+  // Zdarzenia kanału oai-events
+  // ----------------------------------------------------------
+
+  var bezDelt = false;
+  var diagnostycznyOutputMode = "audio";
+  var diagnostyczneBuforyTekstu = {};
+  var diagnostycznieZakonczone = {};
+  var diagnostycznieAnulowane = {};
+
+  function idOdpowiedzi(zdarzenie) {
+    return zdarzenie.response_id ||
+      (zdarzenie.response && zdarzenie.response.id) || "";
+  }
+
+  function kluczCzesci(zdarzenie) {
+    var indeks = zdarzenie.content_index === undefined
+      ? 0
+      : zdarzenie.content_index;
+
+    return (zdarzenie.item_id || "bez-item-id") + ":" + indeks;
+  }
+
+  function buforDiagnostyczny(zdarzenie) {
+    var responseId = idOdpowiedzi(zdarzenie);
+
+    if (!responseId || diagnostycznieZakonczone[responseId] ||
+        diagnostycznieAnulowane[responseId]) {
+      return null;
+    }
+
+    if (!diagnostyczneBuforyTekstu[responseId]) {
+      diagnostyczneBuforyTekstu[responseId] = {
+        kolejnosc: [],
+        czesci: {},
+      };
+    }
+
+    return diagnostyczneBuforyTekstu[responseId];
+  }
+
+  function zlozTekstDiagnostyczny(bufor) {
+    if (!bufor) {
+      return "";
+    }
+
+    return bufor.kolejnosc.map(function (klucz) {
+      return bufor.czesci[klucz] || "";
+    }).join("");
+  }
+
+  function zakonczTekstDiagnostyczny(zdarzenie, tekst, zrodlo) {
+    var responseId = idOdpowiedzi(zdarzenie);
+
+    if (!responseId || diagnostycznieZakonczone[responseId] ||
+        diagnostycznieAnulowane[responseId]) {
+      return false;
+    }
+
+    var gotowy = typeof tekst === "string" ? tekst : "";
+
+    if (!gotowy) {
+      gotowy = zlozTekstDiagnostyczny(
+        diagnostyczneBuforyTekstu[responseId]
+      );
+    }
+
+    if (!gotowy.trim()) {
+      return false;
+    }
+
+    diagnostycznieZakonczone[responseId] = true;
+    delete diagnostyczneBuforyTekstu[responseId];
+    dopisz("zdarzenie",
+      "TEXT FINAL  response_id=" + responseId +
+      " źródło=" + zrodlo + "\n  " + gotowy.trim());
+
+    return true;
+  }
+
+  function tekstZResponseDone(wyjscie) {
+    var fragmenty = [];
+
+    wyjscie.forEach(function (pozycja) {
+      if (pozycja.type !== "message" || !Array.isArray(pozycja.content)) {
+        return;
+      }
+
+      pozycja.content.forEach(function (czesc) {
+        if (czesc.type === "output_text" && typeof czesc.text === "string") {
+          fragmenty.push(czesc.text);
+        }
+      });
+    });
+
+    return fragmenty.join("");
+  }
+
+  function wyczyscStanTekstu() {
+    diagnostyczneBuforyTekstu = {};
+    diagnostycznieZakonczone = {};
+    diagnostycznieAnulowane = {};
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    var przelacznik = document.getElementById("diag-bez-delt");
+
+    przelacznik.addEventListener("change", function () {
+      bezDelt = przelacznik.checked;
+    });
+
+    document.getElementById("agent-start").addEventListener(
+      "click", wyczyscStanTekstu
+    );
+    document.getElementById("agent-stop").addEventListener(
+      "click", wyczyscStanTekstu
+    );
+  });
+
+  // Wywołania funkcji przechowujemy, żeby powiązać
+  // argumenty modelu z odpowiedzią backendu i z odesłanym wynikiem.
+  var wywolania = {};
+
+  function pokazZdarzenie(surowe) {
+    var zdarzenie;
+
+    try {
+      zdarzenie = JSON.parse(surowe);
+    } catch (e) {
+      dopisz("blad", "ZDARZENIE  nie udało się sparsować: " + String(surowe));
+      return;
+    }
+
+    var typ = zdarzenie.type || "(brak typu)";
+
+    // Błędy pokazujemy w całości, bez skracania.
+    if (typ === "error") {
+      dopisz("blad", "ZDARZENIE  error\n" + JSON.stringify(zdarzenie, null, 2));
+      return;
+    }
+
+    if (typ === "response.output_text.delta") {
+      var bufor = buforDiagnostyczny(zdarzenie);
+      var responseIdDelta = idOdpowiedzi(zdarzenie);
+      var klucz = kluczCzesci(zdarzenie);
+
+      if (bufor && typeof zdarzenie.delta === "string") {
+        if (bufor.czesci[klucz] === undefined) {
+          bufor.kolejnosc.push(klucz);
+          bufor.czesci[klucz] = "";
+        }
+
+        bufor.czesci[klucz] += zdarzenie.delta;
+      }
+
+      if (!bezDelt) {
+        dopisz("zdarzenie",
+          "TEXT DELTA  response_id=" + (responseIdDelta || "(brak)") +
+          " item/content=" + klucz +
+          "  " + JSON.stringify(zdarzenie.delta || ""));
+      }
+
+      return;
+    }
+
+    if (typ === "response.output_text.done") {
+      zakonczTekstDiagnostyczny(
+        zdarzenie,
+        zdarzenie.text || "",
+        "response.output_text.done"
+      );
+      return;
+    }
+
+    if (bezDelt && typ.indexOf(".delta") !== -1) {
+      return;
+    }
+
+    // Transkrypcja — osobne, czytelne wiersze.
+    if (typ === "conversation.item.input_audio_transcription.completed") {
+      dopisz("rozmowca", "ROZMÓWCA  " + (zdarzenie.transcript || "(puste)"));
+      return;
+    }
+
+    if (typ === "response.output_audio_transcript.done") {
+      dopisz("agent", "AGENT  " + (zdarzenie.transcript || "(puste)"));
+      return;
+    }
+
+    if (typ === "conversation.item.input_audio_transcription.delta" ||
+        typ === "response.output_audio_transcript.delta") {
+      dopisz("zdarzenie", typ + "  " + JSON.stringify(zdarzenie.delta || ""));
+      return;
+    }
+
+    if (typ === "input_audio_buffer.speech_started") {
+      dopisz("status", "VAD  rozmówca zaczął mówić");
+      return;
+    }
+
+    if (typ === "input_audio_buffer.speech_stopped") {
+      dopisz("status", "VAD  rozmówca skończył mówić");
+      return;
+    }
+
+    // Wywołanie funkcji — argumenty w całości.
+    if (typ === "response.done") {
+      var wyjscie =
+        (zdarzenie.response && zdarzenie.response.output) || [];
+
+      var responseIdDone = idOdpowiedzi(zdarzenie);
+
+      wyjscie.forEach(function (pozycja) {
+        if (pozycja.type !== "function_call") {
+          return;
+        }
+
+        wywolania[pozycja.call_id] = pozycja;
+
+        dopisz("funkcja",
+          "FUNKCJA  model wywołuje " + pozycja.name +
+          "\n  call_id: " + pozycja.call_id +
+          "\n  argumenty: " + (pozycja.arguments || "(brak)"));
+      });
+
+      var status =
+        zdarzenie.response && zdarzenie.response.status
+          ? zdarzenie.response.status
+          : "?";
+
+      if (status === "cancelled" || status === "failed" ||
+          status === "incomplete") {
+        delete diagnostyczneBuforyTekstu[responseIdDone];
+        diagnostycznieAnulowane[responseIdDone] = true;
+        dopisz(status === "cancelled" ? "status" : "blad",
+          "TEXT " + status + "  response_id=" +
+          (responseIdDone || "(brak)"));
+      } else {
+        var tekstKoncowy = tekstZResponseDone(wyjscie);
+
+        if (tekstKoncowy) {
+          zakonczTekstDiagnostyczny(
+            zdarzenie,
+            tekstKoncowy,
+            "fallback response.done"
+          );
+        } else if (responseIdDone &&
+                   !diagnostycznieZakonczone[responseIdDone]) {
+          delete diagnostyczneBuforyTekstu[responseIdDone];
+          diagnostycznieZakonczone[responseIdDone] = true;
+        }
+      }
+
+      dopisz("zdarzenie", typ + "  status=" + status +
+        " response_id=" + (responseIdDone || "(brak)") +
+        " pozycji=" + wyjscie.length);
+
+      // Model zgłasza niepowodzenie odpowiedzi — pełna treść.
+      if (status === "failed" || status === "incomplete") {
+        dopisz("blad", "ODPOWIEDŹ " + status + "\n" +
+          JSON.stringify(zdarzenie.response, null, 2));
+      }
+
+      return;
+    }
+
+    dopisz("zdarzenie", typ + "  " + skroc(json(zdarzenie)));
+  }
+
+  function pokazWyslane(surowe) {
+    var zdarzenie;
+
+    try {
+      zdarzenie = JSON.parse(surowe);
+    } catch (e) {
+      dopisz("wyslane", "WYSŁANE  " + skroc(String(surowe)));
+      return;
+    }
+
+    var typ = zdarzenie.type || "(brak typu)";
+
+    // Wynik funkcji odsyłany do rozmowy — pokazujemy w całości.
+    if (typ === "conversation.item.create" &&
+        zdarzenie.item &&
+        zdarzenie.item.type === "function_call_output") {
+      dopisz("funkcja",
+        "FUNKCJA  odesłano function_call_output" +
+        "\n  call_id: " + zdarzenie.item.call_id +
+        "\n  output:  " + zdarzenie.item.output);
+      return;
+    }
+
+    dopisz("wyslane", "WYSŁANE  " + typ + "  " + skroc(json(zdarzenie), 200));
+  }
+
+  // ----------------------------------------------------------
+  // Sieć — fetch
+  // ----------------------------------------------------------
+
+  // bind, bo natywny fetch wywołany z pustym "this"
+  // rzuca "Illegal invocation".
+  var oryginalnyFetch = window.fetch.bind(window);
+
+  window.fetch = function (zasob, opcje) {
+    var url = typeof zasob === "string"
+      ? zasob
+      : (zasob && zasob.url) || String(zasob);
+
+    var metoda = (opcje && opcje.method) || "GET";
+    var czySdp = url.indexOf("api.openai.com") !== -1;
+    var czySesja = url.indexOf("/api/session") !== -1;
+    var czyTtsToken = url.indexOf("/api/tts/token") !== -1;
+    var start = Date.now();
+
+    if (czySdp) {
+      dopisz("siec", "SIEĆ  " + metoda + " " + url +
+        "\n  body: oferta SDP, " +
+        ((opcje && opcje.body ? opcje.body.length : 0)) + " znaków");
+    } else {
+      dopisz("siec", "SIEĆ  " + metoda + " " + url +
+        (opcje && opcje.body ? "\n  body: " + zamaskuj(String(opcje.body)) : ""));
+    }
+
+    return oryginalnyFetch.apply(null, arguments).then(
+      function (odpowiedz) {
+        var czasMs = Date.now() - start;
+        var klasa = odpowiedz.ok ? "siec" : "blad";
+
+        if (czyTtsToken) {
+          dopisz(klasa,
+            "SIEĆ  " + odpowiedz.status + " " + odpowiedz.statusText +
+            "  (" + czasMs + " ms)  " + url +
+            "\n  konfiguracja TTS otrzymana; sekret i treść odpowiedzi pominięte");
+          return odpowiedz;
+        }
+
+        odpowiedz.clone().text().then(function (tresc) {
+          var opis;
+
+          if (czySdp) {
+            opis = "odpowiedź SDP, " + tresc.length + " znaków";
+          } else if (czySesja) {
+            var tryb = "audio";
+
+            try {
+              var daneSesji = JSON.parse(tresc);
+              var tryby = daneSesji.session &&
+                Array.isArray(daneSesji.session.output_modalities)
+                  ? daneSesji.session.output_modalities
+                  : [];
+
+              if (tryby.indexOf("text") !== -1 &&
+                  tryby.indexOf("audio") === -1) {
+                tryb = "text";
+              }
+            } catch (e) {
+              dopisz("blad", "SESJA  odpowiedź nie jest poprawnym JSON-em");
+            }
+
+            ustawStan("stan-output-mode", tryb);
+            diagnostycznyOutputMode = tryb;
+            dopisz("status", "OPENAI OUTPUT MODE  " + tryb);
+            opis = "sesja utworzona; output_mode=" + tryb +
+              "; sekret pominięty w diagnostyce";
+          } else {
+            opis = zamaskuj(tresc);
+          }
+
+          dopisz(klasa,
+            "SIEĆ  " + odpowiedz.status + " " + odpowiedz.statusText +
+            "  (" + czasMs + " ms)  " + url +
+            "\n  " + (odpowiedz.ok ? skroc(opis, 400) : opis));
+
+          // Odpowiedź narzędzia pokazujemy dodatkowo jako etap funkcji.
+          if (url.indexOf("/api/tool/") !== -1) {
+            dopisz("funkcja",
+              "FUNKCJA  odpowiedź backendu " + odpowiedz.status +
+              "\n  " + tresc);
+          }
+        }).catch(function () {
+          dopisz(klasa, "SIEĆ  " + odpowiedz.status + "  " + url +
+            "  (nie udało się odczytać treści)");
+        });
+
+        return odpowiedz;
+      },
+      function (blad) {
+        dopisz("blad",
+          "SIEĆ  BŁĄD POŁĄCZENIA  " + metoda + " " + url +
+          "\n  " + (blad && blad.stack ? blad.stack : String(blad)));
+
+        throw blad;
+      }
+    );
+  };
+
+  // ----------------------------------------------------------
+  // Mikrofon
+  // ----------------------------------------------------------
+
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    var oryginalnyGUM =
+      navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+
+    navigator.mediaDevices.getUserMedia = function (ograniczenia) {
+      dopisz("status", "MIKROFON  getUserMedia " + json(ograniczenia));
+
+      return oryginalnyGUM(ograniczenia).then(
+        function (strumien) {
+          strumien.getTracks().forEach(function (sciezka) {
+            dopisz("status",
+              "MIKROFON  ścieżka: " + sciezka.kind +
+              " \"" + sciezka.label + "\" stan=" + sciezka.readyState);
+          });
+
+          return strumien;
+        },
+        function (blad) {
+          dopisz("blad",
+            "MIKROFON  odmowa lub błąd\n  name: " + blad.name +
+            "\n  message: " + blad.message);
+
+          throw blad;
+        }
+      );
+    };
+  } else {
+    dopisz("blad",
+      "MIKROFON  navigator.mediaDevices niedostępne — wymagane HTTPS.");
+  }
+
+  // ----------------------------------------------------------
+  // Błędy globalne
+  // ----------------------------------------------------------
+
+  window.addEventListener("error", function (e) {
+    dopisz("blad",
+      "JS  " + (e.message || "błąd") +
+      "\n  " + (e.filename || "") + ":" + (e.lineno || "") +
+      ":" + (e.colno || "") +
+      (e.error && e.error.stack ? "\n" + e.error.stack : ""));
+  });
+
+  window.addEventListener("unhandledrejection", function (e) {
+    var p = e.reason;
+
+    dopisz("blad",
+      "JS  nieobsłużone odrzucenie obietnicy\n  " +
+      (p && p.stack ? p.stack : String(p)));
+  });
+
+  // ----------------------------------------------------------
+  // Kopiowanie i czyszczenie
+  // ----------------------------------------------------------
+
+  function zbierzLog() {
+    var naglowek = [
+      "=== Diagnostyka agenta Buzzwind ===",
+      "data:       " + new Date().toISOString(),
+      "strona:     " + location.href,
+      "user agent: " + navigator.userAgent,
+      "===================================",
+      "",
+    ].join("\n");
+
+    var wiersze = [];
+
+    panel.querySelectorAll(".wiersz").forEach(function (w) {
+      wiersze.push((w.dataset.ts || "") + " " + w.textContent);
+    });
+
+    return naglowek + wiersze.join("\n") + "\n";
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    var przyciskKopiuj = document.getElementById("diag-kopiuj");
+    var przyciskCzysc = document.getElementById("diag-czysc");
+
+    przyciskKopiuj.addEventListener("click", function () {
+      var tekst = zbierzLog();
+
+      function udalosie() {
+        var etykieta = przyciskKopiuj.textContent;
+
+        przyciskKopiuj.textContent = "Skopiowano ✓";
+
+        setTimeout(function () {
+          przyciskKopiuj.textContent = etykieta;
+        }, 1500);
+      }
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(tekst).then(udalosie, zapasowe);
+      } else {
+        zapasowe();
+      }
+
+      // Awaryjnie, gdy Clipboard API jest niedostępne.
+      function zapasowe() {
+        var pole = document.createElement("textarea");
+
+        pole.value = tekst;
+        pole.style.position = "fixed";
+        pole.style.opacity = "0";
+
+        document.body.appendChild(pole);
+        pole.select();
+
+        try {
+          document.execCommand("copy");
+          udalosie();
+        } catch (e) {
+          dopisz("blad", "Nie udało się skopiować: " + e.message);
+        }
+
+        document.body.removeChild(pole);
+      }
+    });
+
+    przyciskCzysc.addEventListener("click", function () {
+      panel.textContent = "";
+      dopisz("status", "log wyczyszczony");
+    });
+
+    dopisz("status", "panel diagnostyczny gotowy — naciśnij Start");
+  });
+})();
+</script>
+
+<!-- Widget produkcyjny. Ładowany PO instrumentacji. -->
+<script src="https://agent.buzzwind.ai/widget/agent.js?v=aea3975"></script>
+
+</body>
+</html>

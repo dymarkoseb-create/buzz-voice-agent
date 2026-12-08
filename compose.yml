@@ -1,0 +1,15 @@
+services:
+  agent-web:
+    build: .
+    container_name: agent-web
+    restart: unless-stopped
+    env_file: .env
+    networks: [n8n_default]
+    volumes: ["agent-web-data:/data", "/home/sebastian/lead_scoring/dema:/dema:ro"]
+
+networks:
+  n8n_default:
+    external: true
+
+volumes:
+  agent-web-data: {}
